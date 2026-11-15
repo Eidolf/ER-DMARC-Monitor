@@ -28,6 +28,7 @@ Here is the baseline configuration that orchestrates the system:
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=dmarc_admin
       - POSTGRES_PASSWORD=secure_dmarc_pass
@@ -39,11 +40,13 @@ services:
 
   redis:
     image: redis:alpine
+    restart: unless-stopped
     networks:
       - dmarc-backend
 
   api:
     build: ./api
+    restart: unless-stopped
     environment:
       - DB_DSN=postgresql+psycopg://dmarc_admin:secure_dmarc_pass@postgres:5432/dmarc_monitor
       - REDIS_URL=redis://redis:6379/0
@@ -59,6 +62,7 @@ services:
 
   frontend:
     build: ./frontend
+    restart: unless-stopped
     ports:
       - "13060:80"
     networks:
@@ -66,6 +70,7 @@ services:
 
   smtp-ingester:
     build: ./smtp-ingester
+    restart: unless-stopped
     environment:
       - BROKER_URL=redis://redis:6379/0
       - RECIPIENT_DOMAINS=report.dmarc.domain.com
@@ -78,6 +83,7 @@ services:
 
   dmarc-parser:
     build: ./dmarc-parser
+    restart: unless-stopped
     environment:
       - BROKER_URL=redis://redis:6379/0
       - DB_DSN=postgresql+psycopg://dmarc_admin:secure_dmarc_pass@postgres:5432/dmarc_monitor
@@ -119,6 +125,11 @@ To build and launch the ecosystem for local development:
 ```bash
 docker compose up -d --build
 ```
+
+All services use Docker's `unless-stopped` restart policy. After a Docker host restart,
+Docker restarts the containers unless they were explicitly stopped. Ensure the Docker
+daemon itself is enabled to start on boot; the restart policy cannot start containers
+while the daemon is stopped.
 
 > **Note:** Production deployment requires replacing all default secrets and provisioning administrator credentials before startup.
 

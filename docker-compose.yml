@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-dmarc_admin}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-secure_dmarc_pass}
@@ -12,6 +13,7 @@ services:
 
   redis:
     image: redis:alpine
+    restart: unless-stopped
     networks:
       - dmarc-backend
 
@@ -20,6 +22,7 @@ services:
       context: .
       dockerfile: api/Dockerfile
     image: ghcr.io/eidolf/er-dmarc-monitor-api:latest
+    restart: unless-stopped
     environment:
       - DB_DSN=postgresql+psycopg://${POSTGRES_USER:-dmarc_admin}:${POSTGRES_PASSWORD:-secure_dmarc_pass}@postgres:5432/${POSTGRES_DB:-dmarc_monitor}
       - REDIS_URL=redis://redis:6379/0
@@ -46,6 +49,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     image: ghcr.io/eidolf/er-dmarc-monitor-frontend:latest
+    restart: unless-stopped
     ports:
       - "13060:80"
     networks:
@@ -56,6 +60,7 @@ services:
       context: ./smtp-ingester
       dockerfile: Dockerfile
     image: ghcr.io/eidolf/er-dmarc-monitor-smtp-ingester:latest
+    restart: unless-stopped
     environment:
       - BROKER_URL=redis://redis:6379/0
       - RECIPIENT_DOMAINS=${RECIPIENT_DOMAINS:-report.dmarc.domain.com}
@@ -71,6 +76,7 @@ services:
       context: ./dmarc-parser
       dockerfile: Dockerfile
     image: ghcr.io/eidolf/er-dmarc-monitor-dmarc-parser:latest
+    restart: unless-stopped
     environment:
       - BROKER_URL=redis://redis:6379/0
       - DB_DSN=postgresql+psycopg://${POSTGRES_USER:-dmarc_admin}:${POSTGRES_PASSWORD:-secure_dmarc_pass}@postgres:5432/${POSTGRES_DB:-dmarc_monitor}
