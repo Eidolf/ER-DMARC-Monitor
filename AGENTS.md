@@ -2,6 +2,12 @@
 
 Welcome! This document outlines coding standards, environment instructions, directory structures, and critical operational constraints designed to guide AI agents working in this repository.
 
+## Project context
+
+- [Project profile](https://github.com/Eidolf/ER-KnowledgeBase/blob/main/Projects/ER-DMARC-Monitor/README.md) (private; AI use requires explicit approval).
+- [Knowledge-Platform](https://github.com/Eidolf/Knowledge-Platform) and, for UI work, [ER-DesignSystem](https://github.com/Eidolf/ER-DesignSystem).
+- Update the profile and affected views when access and approval permit; otherwise report the pending update.
+
 ---
 
 ## 1. Token Efficiency Rules

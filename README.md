@@ -2,6 +2,12 @@
 
 A comprehensive, scalable system designed to ingest, process, and analyze DMARC reports (RUA/RUF). This system provides complete visibility into email authentication, unauthorized sender activity, and multi-domain SPF/DKIM compliance policies using an advanced microservices backend and a containerized deployment strategy.
 
+## Project ecosystem
+
+- [Agent instructions](AGENTS.md)
+- [Project profile](https://github.com/Eidolf/ER-KnowledgeBase/blob/main/Projects/ER-DMARC-Monitor/README.md) (private)
+- [Knowledge-Platform](https://github.com/Eidolf/Knowledge-Platform)
+
 ## Architecture
 
 The system follows a microservice-oriented design separated into ingestion, queueing, processing, data storage, and presentation layers.
