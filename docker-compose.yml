@@ -8,12 +8,23 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-dmarc_monitor}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     networks:
       - dmarc-backend
 
   redis:
-    image: redis:alpine
+    image: redis:8-alpine
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     networks:
       - dmarc-backend
 
@@ -38,8 +49,10 @@ services:
     ports:
       - "13061:8080"
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - dmarc-backend
       - dmarc-frontend
@@ -68,6 +81,9 @@ services:
       - "13062:2525"
     volumes:
       - raw-payloads:/data/raw
+    depends_on:
+      redis:
+        condition: service_healthy
     networks:
       - dmarc-backend
 
@@ -81,8 +97,10 @@ services:
       - BROKER_URL=redis://redis:6379/0
       - DB_DSN=postgresql+psycopg://${POSTGRES_USER:-dmarc_admin}:${POSTGRES_PASSWORD:-secure_dmarc_pass}@postgres:5432/${POSTGRES_DB:-dmarc_monitor}
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - raw-payloads:/data/raw
     networks:
