@@ -18,6 +18,9 @@ RAW_PATH = os.getenv("RAW_PATH", "/data/raw")
 
 engine = create_engine(DB_DSN)
 
+def create_redis_client(redis_url: str = REDIS_URL) -> redis.Redis:
+    return redis.from_url(redis_url, socket_timeout=None)
+
 def log_system_event(
     session: Session,
     component: str,
@@ -231,7 +234,7 @@ def parse_and_store(xml_data: bytes | str, is_test: bool) -> None:
 
 def main() -> None:
     print(f"DMARC Parser Worker started. Connecting to Redis: {REDIS_URL}")
-    r = redis.from_url(REDIS_URL)
+    r = create_redis_client()
     
     while True:
         is_test = False

@@ -123,6 +123,8 @@ def on_startup():
     import time
     from sqlalchemy import text
     max_attempts = int(os.getenv("DB_STARTUP_RETRIES", "60"))
+    if max_attempts < 1:
+        raise ValueError("DB_STARTUP_RETRIES must be at least 1")
     for attempt in range(1, max_attempts + 1):
         try:
             SQLModel.metadata.create_all(engine)
