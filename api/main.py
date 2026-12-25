@@ -122,7 +122,10 @@ async def db_session_middleware(request: Request, call_next):
 def on_startup():
     import time
     from sqlalchemy import text
-    for _ in range(5):
+    max_attempts = int(os.getenv("DB_STARTUP_RETRIES", "60"))
+    if max_attempts < 1:
+        raise ValueError("DB_STARTUP_RETRIES must be at least 1")
+    for attempt in range(1, max_attempts + 1):
         try:
             SQLModel.metadata.create_all(engine)
             with Session(engine) as session:
@@ -175,6 +178,10 @@ def on_startup():
                 sync_smtp_config(session)
             break
         except Exception:
+            traceback.print_exc(file=sys.stderr)
+            if attempt == max_attempts:
+                raise RuntimeError("Database not reachable after startup retries")
+            print(f"Startup attempt {attempt}/{max_attempts} failed, retrying in 2s", file=sys.stderr)
             time.sleep(2)
 
 def get_client_ip(request: Request) -> str:
