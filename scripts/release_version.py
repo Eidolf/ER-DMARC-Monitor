@@ -1,92 +1,132 @@
 #!/usr/bin/env python3
-"""Validate DMARC release tags against the next stable CalVer version."""
+"""Validate DMARC Monitor SemVer release tags against Stable tags."""
 
 import argparse
 import re
 import subprocess
 import sys
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import datetime
 
-STABLE_TAG_PATTERN = re.compile(r"^v?(?P<year>\d{4})\.(?P<month>\d{1,2})\.(?P<patch>\d+)$")
-CANONICAL_STABLE_TAG_PATTERN = re.compile(r"^v(?P<version>\d{4}\.(?:[1-9]|1[0-2])\.[1-9]\d*)$")
+VERSION_PATTERN = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+STABLE_TAG_PATTERN = re.compile(rf"^v(?P<version>{VERSION_PATTERN})$")
+HISTORICAL_STABLE_TAG_PATTERN = re.compile(rf"^v?(?P<version>{VERSION_PATTERN})$")
 NIGHTLY_TAG_PATTERN = re.compile(
-    r"^v(?P<version>\d{4}\.(?:[1-9]|1[0-2])\.[1-9]\d*)"
-    r"-nightly\.(?P<timestamp>\d{8}\.\d{4})(?:\.(?P<run_id>\d+))?$"
+    rf"^v(?P<version>{VERSION_PATTERN})"
+    r"-nightly\.(?P<date>\d{8})\.t(?P<time>\d{4})\.(?P<run_id>[1-9]\d*)$"
 )
 
 
 def parse_stable_tag(tag: str) -> tuple[int, int, int] | None:
-    """Parse stable tags, including historical tags without a v prefix."""
-    match = STABLE_TAG_PATTERN.fullmatch(tag)
+    """Parse a Stable SemVer tag, including historical tags without a v prefix."""
+    match = HISTORICAL_STABLE_TAG_PATTERN.fullmatch(tag)
     if match is None:
         return None
+    major, minor, patch = (int(part) for part in match.group("version").split("."))
+    return major, minor, patch
 
-    version = (
-        int(match.group("year")),
-        int(match.group("month")),
-        int(match.group("patch")),
+
+def parse_version(version: str) -> tuple[int, int, int]:
+    """Parse a canonical SemVer value without a leading v."""
+    if re.fullmatch(VERSION_PATTERN, version) is None:
+        raise ValueError(f"Unsupported SemVer version: {version}")
+    major, minor, patch = (int(part) for part in version.split("."))
+    return major, minor, patch
+
+
+def latest_stable_version(tags: Iterable[str]) -> tuple[int, int, int] | None:
+    """Return the highest Stable tag, excluding all pre-release tags."""
+    return max(
+        (version for tag in tags if (version := parse_stable_tag(tag)) is not None),
+        default=None,
     )
-    if version[0] < 1 or not 1 <= version[1] <= 12 or version[2] < 1:
-        return None
-    return version
 
 
-def next_stable_version(tags: Iterable[str], now: datetime | None = None) -> str:
-    """Calculate the next CalVer version from stable tags only."""
-    current_time = datetime.now(timezone.utc) if now is None else now
-    if current_time.tzinfo is None:
-        raise ValueError("The supplied time must include a timezone.")
-    current_time = current_time.astimezone(timezone.utc)
-    current_period = (current_time.year, current_time.month)
+def validate_candidate_version(
+    version: str,
+    tags: Iterable[str],
+    release_type: str,
+) -> tuple[str, bool]:
+    """Validate a manually selected Stable candidate or Nightly baseline."""
+    candidate = parse_version(version)
+    stable_tags = list(tags)
+    latest = latest_stable_version(stable_tags)
 
-    stable_versions = [
-        version
-        for tag in tags
-        if (version := parse_stable_tag(tag)) is not None
-    ]
-    latest_stable = max(stable_versions, default=None)
-    if latest_stable is not None and latest_stable[:2] > current_period:
-        raise ValueError("The latest stable tag is in a future UTC month.")
+    if latest is None:
+        if candidate != (1, 0, 0):
+            raise ValueError("The first Stable release must be version 1.0.0.")
+    elif candidate <= latest:
+        raise ValueError(
+            f"Version {version} must be greater than the latest Stable version "
+            f"{'.'.join(map(str, latest))}."
+        )
 
-    if latest_stable is not None and latest_stable[:2] == current_period:
-        patch = latest_stable[2] + 1
-    else:
-        patch = 1
-    return f"{current_time.year}.{current_time.month}.{patch}"
+    if release_type == "stable":
+        return f"v{version}", True
+    if release_type == "nightly":
+        return version, False
+    raise ValueError(f"Unsupported release type: {release_type}")
 
 
 def validate_release_tag(
     tag: str,
     tags: Iterable[str],
-    now: datetime | None = None,
 ) -> tuple[str, bool]:
-    """Validate a new release tag and return its container version and stability."""
+    """Validate a release tag and return its container version and stability."""
     known_tags = list(tags)
     baseline_tags = [known_tag for known_tag in known_tags if known_tag != tag]
 
-    stable_match = CANONICAL_STABLE_TAG_PATTERN.fullmatch(tag)
+    stable_match = STABLE_TAG_PATTERN.fullmatch(tag)
     if stable_match is not None:
         version = stable_match.group("version")
-        is_stable = True
-    else:
-        nightly_match = NIGHTLY_TAG_PATTERN.fullmatch(tag)
-        if nightly_match is None:
-            raise ValueError(f"Unsupported release tag format: {tag}")
-        try:
-            datetime.strptime(nightly_match.group("timestamp"), "%Y%m%d.%H%M")
-        except ValueError as error:
-            raise ValueError(f"Invalid nightly timestamp in tag: {tag}") from error
-        version = nightly_match.group("version")
-        is_stable = False
+        validate_candidate_version(version, baseline_tags, "stable")
+        return version, True
 
-    expected_version = next_stable_version(baseline_tags, now)
-    if version != expected_version:
-        raise ValueError(
-            f"Tag {tag} uses version {version}; the next stable candidate is "
-            f"{expected_version}."
+    nightly_match = NIGHTLY_TAG_PATTERN.fullmatch(tag)
+    if nightly_match is None:
+        raise ValueError(f"Unsupported release tag format: {tag}")
+    try:
+        datetime.strptime(
+            f"{nightly_match.group('date')}.{nightly_match.group('time')}",
+            "%Y%m%d.%H%M",
         )
-    return tag.removeprefix("v"), is_stable
+    except ValueError as error:
+        raise ValueError(f"Invalid UTC timestamp in nightly tag: {tag}") from error
+
+    version = nightly_match.group("version")
+    validate_candidate_version(version, baseline_tags, "nightly")
+    return tag.removeprefix("v"), False
+
+
+def nightly_release_tag(
+    version: str,
+    timestamp: str,
+    run_id: str,
+    tags: Iterable[str],
+) -> tuple[str, str, bool]:
+    """Reuse a Nightly tag from this workflow run when retrying publication."""
+    known_tags = list(tags)
+    existing_tags = [
+        match
+        for tag in known_tags
+        if (match := NIGHTLY_TAG_PATTERN.fullmatch(tag)) is not None
+        and match.group("run_id") == run_id
+    ]
+    if len(existing_tags) > 1:
+        raise ValueError(f"Multiple Nightly tags already exist for run {run_id}.")
+
+    if existing_tags:
+        match = existing_tags[0]
+        if match.group("version") != version:
+            raise ValueError(
+                f"Nightly run {run_id} already uses version {match.group('version')}."
+            )
+        tag = match.group(0)
+    else:
+        tag = f"v{version}-nightly.{timestamp}.{run_id}"
+
+    container_tag, is_stable = validate_release_tag(tag, known_tags)
+    return tag, container_tag, is_stable
 
 
 def get_git_tags() -> list[str]:
@@ -106,19 +146,49 @@ def get_git_tags() -> list[str]:
     return result.stdout.splitlines()
 
 
+def print_outputs(tag: str, container_tag: str, is_stable: bool) -> None:
+    print(f"release_tag={tag}")
+    print(f"container_tag={container_tag}")
+    print(f"is_stable={'true' if is_stable else 'false'}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="The Git tag that triggered this workflow.")
-    args = parser.parse_args()
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
+    validate_parser = subparsers.add_parser("validate")
+    validate_parser.add_argument("tag", help="The Git tag to validate.")
+
+    stable_parser = subparsers.add_parser("stable")
+    stable_parser.add_argument("version", help="Stable SemVer value (for example 1.0.0).")
+
+    nightly_parser = subparsers.add_parser("nightly")
+    nightly_parser.add_argument("version", help="Stable candidate SemVer value.")
+    nightly_parser.add_argument("timestamp", help="UTC timestamp in YYYYMMDD.tHHMM format.")
+    nightly_parser.add_argument("run_id", help="Unique GitHub Actions run ID.")
+
+    args = parser.parse_args()
     try:
-        version, is_stable = validate_release_tag(args.tag, get_git_tags())
+        tags = get_git_tags()
+        if args.command == "validate":
+            container_tag, is_stable = validate_release_tag(args.tag, tags)
+            print_outputs(args.tag, container_tag, is_stable)
+        elif args.command == "stable":
+            baseline_tags = [tag for tag in tags if tag != f"v{args.version}"]
+            tag, is_stable = validate_candidate_version(
+                args.version, baseline_tags, "stable"
+            )
+            print_outputs(tag, args.version, is_stable)
+        else:
+            if re.fullmatch(r"\d{8}\.t\d{4}", args.timestamp) is None:
+                raise ValueError("Nightly timestamp must use YYYYMMDD.tHHMM UTC format.")
+            tag, container_tag, is_stable = nightly_release_tag(
+                args.version, args.timestamp, args.run_id, tags
+            )
+            print_outputs(tag, container_tag, is_stable)
     except (RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         raise SystemExit(1) from error
-
-    print(f"container_tag={version}")
-    print(f"is_stable={'true' if is_stable else 'false'}")
 
 
 if __name__ == "__main__":

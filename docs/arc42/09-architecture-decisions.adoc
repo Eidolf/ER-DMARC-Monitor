@@ -3,5 +3,32 @@
 == Architecture Decision Records (ADRs)
 * ADR 001: Use docToolchain / Asciidoctor for Docs-as-Code pipeline (`scripts/build-architecture-docs.sh`).
 * ADR 002: Manual trigger strategy (`workflow_dispatch`) for GitHub Actions documentation pipeline to eliminate token waste (`.github/workflows/architecture-docs-manual.yml`).
+* ADR 003: Use manual Stable and Nightly release workflows with Stable Git tags as the version source of truth (`.github/workflows/release-stable.yml`, `.github/workflows/release-nightly.yml`).
+
+== ADR 003: Manual Stable and Nightly Releases
+
+=== Status
+Accepted — 2026-12-25.
+
+=== Context
+The project needs an official `1.0.0` baseline and predictable GitHub Releases
+and container tags. ER's release standard defaults to CalVer; this project uses
+SemVer as an explicit exception to communicate compatibility for its API and
+containerized application.
+
+=== Decision
+* Stable versions use SemVer and are represented by immutable `vMAJOR.MINOR.PATCH` Git tags.
+* The first Stable tag is `v1.0.0`; later Stable candidates must be greater than the highest Stable tag.
+* Nightly versions use the next manually selected Stable candidate and a UTC timestamp plus Actions run ID. Nightlies do not advance the Stable baseline.
+* Stable and Nightly releases are started manually from `main`. The workflows run Python unit tests and the frontend production build, validate the candidate, build and publish all versioned Docker images, then create or verify the GitHub Release and its associated Git tag.
+* Nightly Releases are pre-releases. GitHub's `latest` release marker and the container `latest` alias are updated only by Stable releases.
+* Container version tags omit the leading `v`. No separate version file is maintained.
+* The GitHub Release API creates the associated Git tag only after all image pushes succeed. Failed workflows can be retried on the same Actions run; same-commit tags and matching Releases are handled idempotently. Stable container `latest` aliases are promoted only after the Stable GitHub Release exists.
+
+=== Consequences
+Release operators select the intended SemVer increment and Stable candidate.
+The validator rejects a Stable candidate that does not advance the Stable-tag
+baseline. A Nightly can be promoted by publishing the same candidate as Stable;
+the Nightly tag and release remain unchanged.
 
 // TODO: REVIEW REQUIRED - Record future architectural decision records here when major design choices are made.

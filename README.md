@@ -179,6 +179,56 @@ To enable AI-assisted documentation updates when selecting `use_ai=true`, config
 
 *If `use_ai=true` is chosen but no AI API key is set in GitHub Secrets, the AI update step emits a warning and gracefully skips without failing the build workflow.*
 
+## Release management
+
+The project follows the ER release standard with SemVer as its explicit
+project-level exception: Stable releases use `MAJOR.MINOR.PATCH`, and Nightly
+releases use that next Stable candidate with a UTC timestamp and unique Actions
+run ID. The first official Stable candidate is `1.0.0`; this change does not
+publish it.
+
+Stable Git tags (`vMAJOR.MINOR.PATCH`) are the version source of truth. The
+release validator compares every candidate with the highest Stable tag; Nightly
+tags never advance that baseline. Container tags omit the leading `v`, and the
+mutable `latest` GitHub Release and container aliases are set only for Stable
+releases.
+
+Both release workflows are manual and must be started from the `main` branch:
+
+1. Open **Actions** and choose **Release Stable** or **Release Nightly**.
+2. Select **Run workflow**. For Stable, enter the next SemVer version; the
+   initial version is `1.0.0`. For Nightly, enter the Stable candidate to test.
+3. Python unit tests and the frontend production build run first. After version
+   validation, all four versioned Docker images are built and published. Only
+   after every image succeeds does the workflow create or verify the GitHub
+   Release and its immutable `v` tag. Stable then promotes the images to
+   `latest`; Nightly is a GitHub pre-release and never updates either `latest`
+   alias.
+
+Stable versions must be greater than the highest Stable tag. With no Stable tag,
+only `1.0.0` is accepted. Nightlies use `1.0.0` before the first Stable tag;
+afterwards they must target a greater Stable candidate. Repeated Nightlies for
+that candidate do not change the baseline. Beta and Release Candidate releases
+are not supported. The Docker-build workflow is reusable by the Stable and
+Nightly release workflows and has no independent trigger, so versioned image
+publication cannot be started separately.
+
+If a workflow fails, use the same Actions run to retry. The workflow creates a
+GitHub Release (and its tag, if needed) only after all versioned image pushes
+succeed. A pre-existing tag must point to the same commit, and an existing
+matching Release is reused; conflicting tags or Release types fail explicitly.
+Nightly retries reuse the run's existing Nightly tag. A partially completed
+versioned registry push is not automatically deleted; those version tags remain
+non-`latest` without an official Release. Stable `latest` aliases are promoted
+only after the GitHub Release exists; a partial alias promotion can be retried
+without deleting tags.
+
+Before a release, ensure repository Actions settings allow the workflow
+`GITHUB_TOKEN` to write repository contents and packages. No version file or
+separate mutable version value is maintained; the Git tags and published GitHub
+Releases provide the release history. For the Pages deployment workflow, set
+**Settings > Pages > Build and deployment > Source** to **GitHub Actions**.
+
 #### Downloading Artifacts
 
 After workflow completion:

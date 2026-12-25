@@ -696,7 +696,7 @@ def build_qa_security_html() -> str:
           Automated Quality Assurance, Security Verification, Standards Compliance, and Traceability Evaluation complementing the authoritative <strong>arc42 Software Architecture</strong> documentation.
         </p>
         <div class="meta-pills">
-          <span class="pill pill-green">● Release v1.0.0 Approved</span>
+          <span class="pill pill-green">● Release readiness assessed</span>
           <span class="pill pill-cyan">Zero Hardcoded Secrets</span>
           <span class="pill pill-amber">OIDC / MFA Enforced</span>
           <span class="pill">FastAPI · React · PostgreSQL · Redis</span>
@@ -905,8 +905,8 @@ def build_qa_security_html() -> str:
       </div>
 
       <div class="callout callout-success" style="margin-top: 1.5rem;">
-        <h4>Final Release Verdict: APPROVED</h4>
-        <p>The system qualifies for enterprise deployment under version v1.0.0. All security controls are operational.</p>
+        <h4>Release Readiness Assessment</h4>
+        <p>This assessment is not a published release. Published versions are listed on the <a href="https://github.com/Eidolf/ER-DMARC-Monitor/releases">GitHub Releases page</a>.</p>
       </div>
     </section>
 
