@@ -1,18 +1,27 @@
 name: Build and Publish Docker Images
 
 on:
-  workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
-
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Validated Git tag to build."
+        required: true
+        type: string
+      container_tag:
+        description: "Container version tag without the leading v."
+        required: true
+        type: string
+      is_stable:
+        description: "Whether this release is Stable."
+        required: true
+        type: boolean
 env:
   REGISTRY: ghcr.io
   ACT: "false"
   REPO: ""
 
 concurrency:
-  group: er-dmarc-monitor-release
+  group: er-dmarc-monitor-docker-build
   cancel-in-progress: false
 
 jobs:
@@ -43,15 +52,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ github.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Validate release tag
-        id: release_version
-        if: github.ref_type == 'tag'
-        run: python3 scripts/release_version.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - name: Reject manual builds from release tags
+        if: inputs.release_tag == '' && github.ref_type == 'tag'
+        run: |
+          echo "::error::Use the Release Stable or Release Nightly workflow for versioned releases."
+          exit 1
 
       # Login only when not running locally via act (act uses ACT=true env var)
       - name: Log in to the Container registry
@@ -75,7 +85,6 @@ jobs:
 
           tags: |
             type=sha,format=short
-            type=raw,value=latest,enable=${{ steps.release_version.outputs.is_stable == 'true' }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -86,7 +95,7 @@ jobs:
           push: ${{ env.ACT != 'true' }}
           tags: |
             ${{ steps.meta.outputs.tags }}
-            ${{ github.ref_type == 'tag' && format('{0}/{1}-{2}:{3}', env.REGISTRY, env.REPO, matrix.component.name, steps.release_version.outputs.container_tag) || '' }}
+            ${{ inputs.release_tag != '' && format('{0}/{1}-{2}:{3}', env.REGISTRY, env.REPO, matrix.component.name, inputs.container_tag) || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

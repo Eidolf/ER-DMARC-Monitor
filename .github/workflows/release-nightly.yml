@@ -1,0 +1,104 @@
+name: Release Nightly
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable SemVer candidate for this Nightly (for example 1.0.1)."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: er-dmarc-monitor-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Run release checks
+    uses: ./.github/workflows/release-checks.yml
+
+  prepare:
+    name: Validate Nightly release
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      container_tag: ${{ steps.version.outputs.container_tag }}
+      is_stable: ${{ steps.version.outputs.is_stable }}
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Require the default branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Nightly releases must be started from the main branch."
+            exit 1
+          fi
+
+      - name: Validate Nightly version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          timestamp="$(date -u +'%Y%m%d.t%H%M')"
+          python3 scripts/release_version.py nightly \
+            "$VERSION" "$timestamp" "$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Reject a Nightly tag for a different commit
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            existing_commit="$(git rev-list -n 1 "$RELEASE_TAG")"
+            if [ "$existing_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $RELEASE_TAG already points to a different commit."
+              exit 1
+            fi
+          fi
+
+  build:
+    name: Build and publish versioned container images
+    needs: prepare
+    uses: ./.github/workflows/docker-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      container_tag: ${{ needs.prepare.outputs.container_tag }}
+      is_stable: ${{ needs.prepare.outputs.is_stable == 'true' }}
+
+  publish:
+    name: Publish Nightly GitHub pre-release
+    needs: [prepare, build]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or verify Nightly GitHub pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          if release="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease 2>/dev/null)"; then
+            if ! jq -e '.isDraft == false and .isPrerelease == true' <<< "$release" >/dev/null; then
+              echo "::error::Existing release $RELEASE_TAG is not a published Nightly pre-release."
+              exit 1
+            fi
+          else
+            # The Releases API creates the Git tag from target_commitish if absent.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$RELEASE_TAG" \
+              -f name="$RELEASE_TAG" \
+              -f target_commitish="$GITHUB_SHA" \
+              -F prerelease=true \
+              -f make_latest=false \
+              -F generate_release_notes=true
+          fi

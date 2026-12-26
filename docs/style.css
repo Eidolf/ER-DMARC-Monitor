@@ -206,6 +206,26 @@ h1, h2, h3, h4 {
     border: 1px solid rgba(16, 185, 129, 0.25);
 }
 
+.badge a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.release-meta {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin: -0.75rem 0 1.25rem;
+}
+
+.release-meta a {
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.release-meta a:hover {
+    color: var(--secondary);
+}
+
 .badge-pulse {
     width: 8px;
     height: 8px;

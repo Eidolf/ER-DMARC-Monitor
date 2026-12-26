@@ -58,10 +58,11 @@
     <header class="hero">
         <div class="container hero-container">
             <div class="hero-content">
-                <div id="release-badge" class="badge">
+                <div id="release-badge" class="badge" aria-live="polite">
                     <span class="badge-pulse"></span>
-                    v1.0.0 Active Release
+                    <a id="stable-release" href="https://github.com/Eidolf/ER-DMARC-Monitor/releases">Checking releases…</a>
                 </div>
+                <div id="nightly-release" class="release-meta" hidden></div>
                 <h1>DMARC Intelligence &amp; <span class="text-gradient">Mail Security</span></h1>
                 <p>A scalable, microservice-based monitoring platform to ingest, parse, and analyze DMARC (RUA/RUF) reports. Gain total transparency over SPF/DKIM alignment and unauthorized senders.</p>
                 
@@ -151,7 +152,7 @@
                     </h3>
                     <p>Automated QA, security assessment, requirements traceability matrix, defensive coding review, and release readiness verification complementing ARC42.</p>
                     <div class="doc-meta">
-                        <span>Status: Release Approved</span>
+                        <span>Status: Readiness assessed</span>
                         <span>Sections: 12 Verified</span>
                     </div>
                     <a href="qa-security-site/index.html" class="btn btn-doku" style="border-color: rgba(16, 185, 129, 0.4);">
@@ -345,29 +346,83 @@
     <!-- Release Info Auto-Fetcher -->
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            const badge = document.getElementById("release-badge");
+            const stableLink = document.getElementById("stable-release");
+            const nightlyInfo = document.getElementById("nightly-release");
             const repo = "Eidolf/ER-DMARC-Monitor";
+            const api = `https://api.github.com/repos/${repo}`;
+            const releasePage = `https://github.com/${repo}/releases/tag/`;
+            const stableTagPattern = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+            const nightlyTagPattern = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-nightly\.\d{8}\.t\d{4}\.[1-9]\d*$/;
 
-            fetch(`https://api.github.com/repos/${repo}/releases/latest`)
-                .then(response => {
-                    if (!response.ok) {
-                        return fetch(`https://api.github.com/repos/${repo}/releases`)
-                            .then(r => r.json())
-                            .then(data => {
-                                if (data && data.length > 0) return data[0];
-                                throw new Error("No releases found");
-                            });
+            const getLatestStable = async () => {
+                const response = await fetch(`${api}/releases/latest`);
+                if (response.status === 404) return null;
+                if (!response.ok) throw new Error(`Stable release request failed: ${response.status}`);
+                const release = await response.json();
+                return !release.draft && !release.prerelease && stableTagPattern.test(release.tag_name)
+                    ? release
+                    : null;
+            };
+
+            const getLatestNightly = async () => {
+                let page = 1;
+                let latestNightly = null;
+                while (true) {
+                    const response = await fetch(`${api}/releases?per_page=100&page=${page}`);
+                    if (!response.ok) throw new Error(`Release list request failed: ${response.status}`);
+                    const releases = await response.json();
+                    if (!Array.isArray(releases)) throw new Error("GitHub returned an invalid release list.");
+                    for (const release of releases) {
+                        if (
+                            !release.draft &&
+                            release.prerelease &&
+                            nightlyTagPattern.test(release.tag_name) &&
+                            (!latestNightly || Date.parse(release.published_at) > Date.parse(latestNightly.published_at))
+                        ) {
+                            latestNightly = release;
+                        }
                     }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data && data.tag_name) {
-                        badge.innerHTML = `<span class="badge-pulse"></span> ${data.tag_name} Stable Release`;
+                    if (releases.length < 100) break;
+                    page += 1;
+                }
+                return latestNightly;
+            };
+
+            Promise.allSettled([getLatestStable(), getLatestNightly()])
+                .then(([stableResult, nightlyResult]) => {
+                    if (stableResult.status === "fulfilled") {
+                        const stable = stableResult.value;
+                        if (stable) {
+                            stableLink.textContent = `Stable release: ${stable.tag_name}`;
+                            stableLink.href = `${releasePage}${encodeURIComponent(stable.tag_name)}`;
+                        } else {
+                            stableLink.textContent = "No Stable release published";
+                        }
+                    } else {
+                        stableLink.textContent = "Stable release information unavailable";
+                        console.error("Unable to load Stable release:", stableResult.reason);
+                    }
+
+                    if (nightlyResult.status === "fulfilled") {
+                        const nightly = nightlyResult.value;
+                        if (nightly) {
+                            const link = document.createElement("a");
+                            link.href = `${releasePage}${encodeURIComponent(nightly.tag_name)}`;
+                            link.textContent = nightly.tag_name;
+                            nightlyInfo.textContent = "Latest Nightly (pre-release): ";
+                            nightlyInfo.append(link);
+                            nightlyInfo.hidden = false;
+                        } else {
+                            nightlyInfo.hidden = true;
+                        }
+                    } else {
+                        nightlyInfo.textContent = "Nightly release information unavailable";
+                        nightlyInfo.hidden = false;
+                        console.error("Unable to load Nightly release:", nightlyResult.reason);
                     }
                 })
-                .catch(err => {
-                    // Graceful fallback to default badge
-                    console.log("Release badge fetch:", err);
+                .catch(error => {
+                    console.error("Unable to display GitHub release information:", error);
                 });
         });
     </script>
