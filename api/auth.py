@@ -1,8 +1,9 @@
 import os
 import datetime
 import pyotp
+import jwt
 from typing import Optional, List
-from jose import JWTError, jwt
+from jwt.exceptions import PyJWTError
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -69,7 +70,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme), session: Session
         mfa_pending: bool = payload.get("mfa_pending", False)
         if user_id is None or mfa_pending:
             raise credentials_exception
-    except JWTError:
+    except PyJWTError:
         raise credentials_exception
     
     user = session.get(User, int(user_id))

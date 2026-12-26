@@ -5,7 +5,7 @@ psycopg==3.3.11
 redis==8.2.1
 python-multipart==0.0.37
 defusedxml==0.7.1
-python-jose[cryptography]==3.5.0
+PyJWT==2.15.1
 passlib[argon2]==1.9.6
 pyotp==2.12.5
 msal==1.40.0
