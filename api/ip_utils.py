@@ -48,5 +48,5 @@ def get_ip_enrichment(ip_address: str):
             "org_name": "Unknown",
             "country": "Unknown",
             "network": "Unknown",
-            "error": str(e)
+            "error": "IP enrichment unavailable"
         }
