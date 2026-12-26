@@ -115,8 +115,8 @@ async def db_session_middleware(request: Request, call_next):
         return await call_next(request)
     except Exception as e:
         print(f"CRITICAL ERROR: {e}", file=sys.stderr)
-        traceback.print_exc()
-        return JSONResponse(status_code=500, content={"detail": str(e)})
+        traceback.print_exc(file=sys.stderr)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 @app.on_event("startup")
 def on_startup():
@@ -649,7 +649,7 @@ class MFAVerifyRequest(BaseModel):
 
 @app.post("/auth/mfa/verify")
 def verify_mfa(req: MFAVerifyRequest, request: Request, session: Session = Depends(get_session)):
-    from jose import jwt
+    import jwt
     from auth import SECRET_KEY, ALGORITHM
     client_ip = get_client_ip(request)
     try:
@@ -911,8 +911,9 @@ def refresh_all_dns(
                 d.dmarc_policy = dmarc_data.get("policy")
                 session.add(d)
         except Exception as e:
-            traceback.print_exc()
-            failed_domains.append({"domain": d.name, "error": str(e)})
+            print(f"DNS refresh failed for {d.name}: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            failed_domains.append({"domain": d.name, "error": "DNS refresh failed"})
 
     session.commit()
     log_system_event(
@@ -1223,7 +1224,9 @@ async def upload_reports(
             results.append({"filename": file.filename, "status": "success"})
             
         except Exception as e:
-            results.append({"filename": file.filename, "status": "error", "detail": str(e)})
+            print(f"Report upload processing failed: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            results.append({"filename": file.filename, "status": "error", "detail": "Report processing failed"})
             
     session.commit()
     return {"results": results}
@@ -1322,7 +1325,9 @@ def trigger_smtp_test(
             
         return {"status": "success", "detail": "Test message sent to SMTP ingester"}
     except Exception as e:
-        return {"status": "error", "detail": str(e)}
+        print(f"SMTP test message failed: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return {"status": "error", "detail": "Failed to send test message"}
 
 @app.get("/admin/smtp/test-results")
 def get_test_results(
@@ -1392,7 +1397,7 @@ def get_configured_test_script(
             "Content-Disposition": f"attachment; filename=test_dmarc.{ext}"
         })
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Failed to load script template: {str(e)}")
+        print(f"Failed to load script template: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        raise HTTPException(status_code=500, detail="Failed to load script template") from e
 
