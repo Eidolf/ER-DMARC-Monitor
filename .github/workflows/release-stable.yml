@@ -10,8 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
   group: er-dmarc-monitor-release
@@ -66,6 +65,9 @@ jobs:
     name: Build and publish versioned container images
     needs: prepare
     uses: ./.github/workflows/docker-build.yml
+    permissions:
+      contents: read
+      packages: write
     with:
       release_tag: ${{ needs.prepare.outputs.release_tag }}
       container_tag: ${{ needs.prepare.outputs.container_tag }}
@@ -74,14 +76,19 @@ jobs:
   publish:
     name: Publish Stable GitHub release
     needs: [prepare, build]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
+    outputs:
+      is_latest: ${{ steps.release.outputs.is_latest }}
     steps:
       - name: Create or verify Stable GitHub release
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
-          if release="$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease 2>/dev/null)"; then
+          if release="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease 2>/dev/null)"; then
             if ! jq -e '.isDraft == false and .isPrerelease == false' <<< "$release" >/dev/null; then
               echo "::error::Existing release $RELEASE_TAG is not a published Stable release."
               exit 1
@@ -97,27 +104,51 @@ jobs:
               -F generate_release_notes=true
           fi
 
-          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq .id)"
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
-            -f make_latest=true >/dev/null
+          latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest_tag" = "$RELEASE_TAG" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not promoting $RELEASE_TAG; latest Stable is $latest_tag."
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
 
   latest:
     name: Set Stable container latest aliases
     needs: [prepare, publish]
-    if: needs.prepare.outputs.is_stable == 'true'
+    if: needs.prepare.outputs.is_stable == 'true' && needs.publish.outputs.is_latest == 'true'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     steps:
+      - name: Confirm Stable release is still latest
+        id: freshness
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest_tag" = "$RELEASE_TAG" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping container latest promotion; latest Stable is $latest_tag."
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        if: steps.freshness.outputs.is_latest == 'true'
 
       - name: Log in to the Container registry
         uses: docker/login-action@v3
+        if: steps.freshness.outputs.is_latest == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Promote Stable images to latest
+        if: steps.freshness.outputs.is_latest == 'true'
         env:
           REPOSITORY: ${{ github.repository }}
           CONTAINER_TAG: ${{ needs.prepare.outputs.container_tag }}

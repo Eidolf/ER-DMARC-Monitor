@@ -23,7 +23,7 @@ containerized application.
 * Stable and Nightly releases are started manually from `main`. The workflows run Python unit tests and the frontend production build, validate the candidate, build and publish all versioned Docker images, then create or verify the GitHub Release and its associated Git tag.
 * Nightly Releases are pre-releases. GitHub's `latest` release marker and the container `latest` alias are updated only by Stable releases.
 * Container version tags omit the leading `v`. No separate version file is maintained.
-* The GitHub Release API creates the associated Git tag only after all image pushes succeed. Failed workflows can be retried on the same Actions run; same-commit tags and matching Releases are handled idempotently. Stable container `latest` aliases are promoted only after the Stable GitHub Release exists.
+* The GitHub Release API creates the associated Git tag only after all image pushes succeed. Failed workflows can be retried on the same Actions run; same-commit tags and matching Releases are handled idempotently. Stable container `latest` aliases are promoted only after the Stable GitHub Release exists and only while it remains the newest Stable release.
 
 === Consequences
 Release operators select the intended SemVer increment and Stable candidate.

@@ -221,7 +221,8 @@ Nightly retries reuse the run's existing Nightly tag. A partially completed
 versioned registry push is not automatically deleted; those version tags remain
 non-`latest` without an official Release. Stable `latest` aliases are promoted
 only after the GitHub Release exists; a partial alias promotion can be retried
-without deleting tags.
+without deleting tags. An older retry will not move GitHub or container
+`latest` back after a newer Stable release has superseded it.
 
 Before a release, ensure repository Actions settings allow the workflow
 `GITHUB_TOKEN` to write repository contents and packages. No version file or

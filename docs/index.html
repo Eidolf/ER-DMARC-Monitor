@@ -365,36 +365,61 @@
             };
 
             const getLatestNightly = async () => {
-                const response = await fetch(`${api}/releases?per_page=100`);
-                if (!response.ok) throw new Error(`Release list request failed: ${response.status}`);
-                const releases = await response.json();
-                if (!Array.isArray(releases)) throw new Error("GitHub returned an invalid release list.");
-                return releases
-                    .filter(release => !release.draft && release.prerelease && nightlyTagPattern.test(release.tag_name))
-                    .sort((left, right) => Date.parse(right.published_at) - Date.parse(left.published_at))[0] || null;
+                let page = 1;
+                let latestNightly = null;
+                while (true) {
+                    const response = await fetch(`${api}/releases?per_page=100&page=${page}`);
+                    if (!response.ok) throw new Error(`Release list request failed: ${response.status}`);
+                    const releases = await response.json();
+                    if (!Array.isArray(releases)) throw new Error("GitHub returned an invalid release list.");
+                    for (const release of releases) {
+                        if (
+                            !release.draft &&
+                            release.prerelease &&
+                            nightlyTagPattern.test(release.tag_name) &&
+                            (!latestNightly || Date.parse(release.published_at) > Date.parse(latestNightly.published_at))
+                        ) {
+                            latestNightly = release;
+                        }
+                    }
+                    if (releases.length < 100) break;
+                    page += 1;
+                }
+                return latestNightly;
             };
 
-            Promise.all([getLatestStable(), getLatestNightly()])
-                .then(([stable, nightly]) => {
-                    if (stable) {
-                        stableLink.textContent = `Stable release: ${stable.tag_name}`;
-                        stableLink.href = `${releasePage}${encodeURIComponent(stable.tag_name)}`;
+            Promise.allSettled([getLatestStable(), getLatestNightly()])
+                .then(([stableResult, nightlyResult]) => {
+                    if (stableResult.status === "fulfilled") {
+                        const stable = stableResult.value;
+                        if (stable) {
+                            stableLink.textContent = `Stable release: ${stable.tag_name}`;
+                            stableLink.href = `${releasePage}${encodeURIComponent(stable.tag_name)}`;
+                        } else {
+                            stableLink.textContent = "No Stable release published";
+                        }
                     } else {
-                        stableLink.textContent = "No Stable release published";
+                        stableLink.textContent = "Stable release information unavailable";
+                        console.error("Unable to load Stable release:", stableResult.reason);
                     }
 
-                    if (nightly) {
-                        const link = document.createElement("a");
-                        link.href = `${releasePage}${encodeURIComponent(nightly.tag_name)}`;
-                        link.textContent = nightly.tag_name;
-                        nightlyInfo.textContent = "Latest Nightly (pre-release): ";
-                        nightlyInfo.append(link);
-                        nightlyInfo.hidden = false;
+                    if (nightlyResult.status === "fulfilled") {
+                        const nightly = nightlyResult.value;
+                        if (nightly) {
+                            const link = document.createElement("a");
+                            link.href = `${releasePage}${encodeURIComponent(nightly.tag_name)}`;
+                            link.textContent = nightly.tag_name;
+                            nightlyInfo.textContent = "Latest Nightly (pre-release): ";
+                            nightlyInfo.append(link);
+                            nightlyInfo.hidden = false;
+                        }
+                    } else {
+                        nightlyInfo.hidden = true;
+                        console.error("Unable to load Nightly release:", nightlyResult.reason);
                     }
                 })
                 .catch(error => {
-                    stableLink.textContent = "Release information unavailable";
-                    console.error("Unable to load GitHub releases:", error);
+                    console.error("Unable to display GitHub release information:", error);
                 });
         });
     </script>

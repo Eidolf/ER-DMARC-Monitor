@@ -8,12 +8,12 @@ import sys
 from collections.abc import Iterable
 from datetime import datetime
 
-VERSION_PATTERN = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 STABLE_TAG_PATTERN = re.compile(rf"^v(?P<version>{VERSION_PATTERN})$")
 HISTORICAL_STABLE_TAG_PATTERN = re.compile(rf"^v?(?P<version>{VERSION_PATTERN})$")
 NIGHTLY_TAG_PATTERN = re.compile(
     rf"^v(?P<version>{VERSION_PATTERN})"
-    r"-nightly\.(?P<date>\d{8})\.t(?P<time>\d{4})\.(?P<run_id>[1-9]\d*)$"
+    r"-nightly\.(?P<date>[0-9]{8})\.t(?P<time>[0-9]{4})\.(?P<run_id>[1-9][0-9]*)$"
 )
 
 
@@ -180,7 +180,7 @@ def main() -> None:
             )
             print_outputs(tag, args.version, is_stable)
         else:
-            if re.fullmatch(r"\d{8}\.t\d{4}", args.timestamp) is None:
+            if re.fullmatch(r"[0-9]{8}\.t[0-9]{4}", args.timestamp) is None:
                 raise ValueError("Nightly timestamp must use YYYYMMDD.tHHMM UTC format.")
             tag, container_tag, is_stable = nightly_release_tag(
                 args.version, args.timestamp, args.run_id, tags

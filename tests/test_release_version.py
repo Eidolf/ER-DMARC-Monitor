@@ -93,9 +93,17 @@ class ReleaseVersionTests(unittest.TestCase):
             "v01.0.0",
             "v1.1.0-nightly.20261225.1245.123",
             "v1.1.0-nightly.20261225.t2460.123",
+            "v1.1.0-nightly.٢٠٢٦١٢٢٥.t1245.123",
+            "v1.1.0-nightly.20261225.t1245.123٤",
         ):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 validate_release_tag(tag, ["v1.0.0"])
+
+    def test_unicode_digits_are_rejected_in_version_inputs(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Unsupported SemVer version"):
+            validate_candidate_version("1.0.1٢", ["v1.0.0"], "stable")
+        with self.assertRaisesRegex(ValueError, "Unsupported release tag format"):
+            nightly_release_tag("1.0.0", "20261225.t1245", "123٤", [])
 
     def test_invalid_first_release_version_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "first Stable release must be version 1.0.0"):
