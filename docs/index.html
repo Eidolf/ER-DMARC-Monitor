@@ -412,9 +412,12 @@
                             nightlyInfo.textContent = "Latest Nightly (pre-release): ";
                             nightlyInfo.append(link);
                             nightlyInfo.hidden = false;
+                        } else {
+                            nightlyInfo.hidden = true;
                         }
                     } else {
-                        nightlyInfo.hidden = true;
+                        nightlyInfo.textContent = "Nightly release information unavailable";
+                        nightlyInfo.hidden = false;
                         console.error("Unable to load Nightly release:", nightlyResult.reason);
                     }
                 })
